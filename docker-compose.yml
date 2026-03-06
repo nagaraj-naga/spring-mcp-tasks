@@ -1,0 +1,56 @@
+services:
+
+  mongodb:
+    image: mongo:7.0
+    container_name: tasks-mongodb
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USER}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASS}
+      MONGO_INITDB_DATABASE: ${MONGO_DB}
+      MONGO_DB: ${MONGO_DB}
+      MONGO_USER: ${MONGO_USER}
+      MONGO_PASS: ${MONGO_PASS}
+    volumes:
+      - mongodb_data:/data/db
+      - ./mongo-init/init.js:/docker-entrypoint-initdb.d/init.js:ro
+    networks:
+      - tasks-net
+    # MongoDB NOT exposed on host — internal network only
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  spring-mcp-tasks:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: spring-mcp-tasks:1.0
+    container_name: spring-mcp-tasks
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      MONGO_USER: ${MONGO_USER}
+      MONGO_PASS: ${MONGO_PASS}
+      MONGO_DB: ${MONGO_DB}
+      OAUTH2_CLIENT_ID: ${OAUTH2_CLIENT_ID}
+      OAUTH2_CLIENT_SECRET: ${OAUTH2_CLIENT_SECRET}
+    ports:
+      - "8100:8100"   # App
+      - "127.0.0.1:8101:8101"  # Actuator — localhost only
+    networks:
+      - tasks-net
+    depends_on:
+      mongodb:
+        condition: service_healthy
+
+volumes:
+  mongodb_data:
+    driver: local
+
+networks:
+  tasks-net:
+    driver: bridge
